@@ -8,7 +8,7 @@ export const WebsiteDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [website, setWebsite] = useState<Website | null>(null);
   const [range, setRange] = useState<'24h' | '7d' | '30d'>('7d');
-  const [tab, setTab] = useState<'overview' | 'realtime'>('overview');
+  const [tab, setTab] = useState<'overview' | 'realtime' | 'funnels' | 'retention'>('overview');
   const [active, setActive] = useState(0);
   const [stats, setStats] = useState<StatsSummary | null>(null);
   const [pageviews, setPageviews] = useState<MetricPoint[]>([]);
@@ -20,6 +20,11 @@ export const WebsiteDetailPage: React.FC = () => {
   const [countries, setCountries] = useState<MetricPoint[]>([]);
   const [events, setEvents] = useState<MetricPoint[]>([]);
   const [realtimeEvents, setRealtimeEvents] = useState<any[]>([]);
+  const [funnels, setFunnels] = useState<any[]>([]);
+  const [funnelName, setFunnelName] = useState('');
+  const [funnelPaths, setFunnelPaths] = useState('/, /pricing');
+  const [selectedFunnelStats, setSelectedFunnelStats] = useState<any[]>([]);
+  const [retention, setRetention] = useState<any[]>([]);
   const [shareSlug, setShareSlug] = useState<string | null>(null);
 
   const load = async () => {
@@ -45,6 +50,8 @@ export const WebsiteDetailPage: React.FC = () => {
       eRes,
       rtRes,
       shRes,
+      fRes,
+      retRes,
     ] = await Promise.all([
       apiFetch<{ website: Website }>(`/api/websites/${id}`),
       apiFetch<{ visitors: number }>(`/api/websites/${id}/active`),
@@ -59,6 +66,8 @@ export const WebsiteDetailPage: React.FC = () => {
       apiFetch<{ metrics: MetricPoint[] }>(`/api/websites/${id}/metrics?${qs}&type=event`),
       apiFetch<{ events: any[] }>(`/api/websites/${id}/realtime`),
       apiFetch<{ shares: ShareItem[] }>(`/api/websites/${id}/shares`),
+      apiFetch<{ funnels: any[] }>(`/api/websites/${id}/funnels`),
+      apiFetch<{ retention: any[] }>(`/api/websites/${id}/retention?${qs}`),
     ]);
 
     setWebsite(wRes.website);
@@ -74,6 +83,8 @@ export const WebsiteDetailPage: React.FC = () => {
     setEvents(eRes.metrics);
     setRealtimeEvents(rtRes.events);
     setShareSlug(shRes.shares[0]?.slug ?? null);
+    setFunnels(fRes.funnels);
+    setRetention(retRes.retention);
   };
 
   useEffect(() => {
@@ -195,9 +206,25 @@ export const WebsiteDetailPage: React.FC = () => {
           >
             Realtime Feed ({realtimeEvents.length})
           </button>
+          <button
+            onClick={() => setTab('funnels')}
+            className={`px-3 py-1.5 rounded-lg ${
+              tab === 'funnels' ? 'bg-slate-800 text-white' : 'text-slate-400'
+            }`}
+          >
+            Funnels ({funnels.length})
+          </button>
+          <button
+            onClick={() => setTab('retention')}
+            className={`px-3 py-1.5 rounded-lg ${
+              tab === 'retention' ? 'bg-slate-800 text-white' : 'text-slate-400'
+            }`}
+          >
+            Retention
+          </button>
         </div>
 
-        {tab === 'overview' ? (
+        {tab === 'overview' && (
           <>
             {/* KPIs */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
@@ -255,7 +282,9 @@ export const WebsiteDetailPage: React.FC = () => {
               {renderMetricCard('Custom Events', events)}
             </div>
           </>
-        ) : (
+        )}
+
+        {tab === 'realtime' && (
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 divide-y divide-slate-800">
             {realtimeEvents.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500">
@@ -282,6 +311,122 @@ export const WebsiteDetailPage: React.FC = () => {
                   </div>
                 </div>
               ))
+            )}
+          </div>
+        )}
+
+        {tab === 'funnels' && (
+          <div className="space-y-4">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const steps = funnelPaths
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+                  .map((v) => ({ type: v.startsWith('/') ? 'path' : 'event', value: v }));
+                await apiFetch(`/api/websites/${id}/funnels`, {
+                  method: 'POST',
+                  body: JSON.stringify({ name: funnelName, steps }),
+                });
+                setFunnelName('');
+                load();
+              }}
+              className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 flex flex-wrap gap-3"
+            >
+              <input
+                type="text"
+                required
+                value={funnelName}
+                onChange={(e) => setFunnelName(e.target.value)}
+                placeholder="Funnel name (e.g. Signup)"
+                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+              />
+              <input
+                type="text"
+                required
+                value={funnelPaths}
+                onChange={(e) => setFunnelPaths(e.target.value)}
+                placeholder="Comma-separated paths/events: /, /pricing, signup"
+                className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+              />
+              <button
+                type="submit"
+                className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950"
+              >
+                Create Funnel
+              </button>
+            </form>
+
+            <div className="flex flex-wrap gap-2">
+              {funnels.map((f) => (
+                <button
+                  key={f.report_id}
+                  onClick={async () => {
+                    const res = await apiFetch<{ steps: any[] }>(
+                      `/api/websites/${id}/funnels/${f.report_id}/stats`
+                    );
+                    setSelectedFunnelStats(res.steps);
+                  }}
+                  className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 hover:border-sky-500"
+                >
+                  {f.name}
+                </button>
+              ))}
+            </div>
+
+            {selectedFunnelStats.length > 0 && (
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
+                {selectedFunnelStats.map((s, idx) => (
+                  <div key={idx} className="space-y-1 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-slate-200 font-medium">
+                        Step {idx + 1}: {s.value} ({s.type})
+                      </span>
+                      <span className="text-sky-400 font-semibold">
+                        {s.visitors} visitors ({s.conversionPercentage}%)
+                      </span>
+                    </div>
+                    <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full bg-sky-500"
+                        style={{ width: `${s.conversionPercentage}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === 'retention' && (
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 overflow-x-auto">
+            {retention.length === 0 ? (
+              <p className="text-xs text-slate-500">No retention cohort data yet.</p>
+            ) : (
+              <table className="w-full text-xs text-left">
+                <thead>
+                  <tr className="text-slate-400 border-b border-slate-800">
+                    <th className="py-2 pr-4">Cohort Date</th>
+                    <th className="py-2 px-3">Day</th>
+                    <th className="py-2 px-3">Visitors</th>
+                    <th className="py-2 px-3">Returned</th>
+                    <th className="py-2 px-3">Retention %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {retention.map((r, idx) => (
+                    <tr key={idx}>
+                      <td className="py-2 pr-4 text-slate-200">{r.date}</td>
+                      <td className="py-2 px-3 text-slate-300">Day {r.day}</td>
+                      <td className="py-2 px-3 text-slate-300">{r.visitors}</td>
+                      <td className="py-2 px-3 text-slate-300">{r.returnVisitors}</td>
+                      <td className="py-2 px-3 text-sky-400 font-semibold">{r.percentage}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
         )}

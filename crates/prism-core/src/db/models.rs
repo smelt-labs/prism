@@ -59,3 +59,26 @@ pub struct TimeseriesPoint {
     pub x: String,
     pub y: i64,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct Report {
+    pub report_id: Uuid,
+    pub user_id: Uuid,
+    pub website_id: Uuid,
+    #[serde(rename = "type")]
+    #[sqlx(rename = "type")]
+    pub report_type: String,
+    pub name: String,
+    pub description: String,
+    pub parameters: serde_json::Value,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct Team {
+    pub team_id: Uuid,
+    pub name: String,
+    pub access_code: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
