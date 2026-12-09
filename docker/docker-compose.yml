@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: prism-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-prism}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-prism}
+      POSTGRES_DB: ${POSTGRES_DB:-prism}
+    volumes:
+      - prism_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-prism}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  prism:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: prism
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${PRISM_PORT:-3003}:3003"
+    environment:
+      PRISM_HOST: 0.0.0.0
+      PRISM_PORT: 3003
+      DATABASE_URL: postgres://${POSTGRES_USER:-prism}:${POSTGRES_PASSWORD:-prism}@postgres:5432/${POSTGRES_DB:-prism}
+      PRISM_APP_SECRET: ${PRISM_APP_SECRET:-change-me-in-production}
+      RUST_LOG: prism=info,tower_http=info
+
+volumes:
+  prism_pgdata:
